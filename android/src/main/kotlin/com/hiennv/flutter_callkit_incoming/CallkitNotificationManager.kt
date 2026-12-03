@@ -111,7 +111,9 @@ class CallkitNotificationManager(
     @SuppressLint("MissingPermission")
     private fun createMissingAvatarTargetDefault(notificationId: Int): SafeTarget {
         return object : SafeTarget(notificationId, onLoaded = { bitmap ->
-            notificationMissingBuilder?.setLargeIcon(bitmap)
+            notificationMissingBuilder?.setLargeIcon(
+                CallerAvatarWimi.circular(context, bitmap, missedCallAvatarSize())
+            )
             notificationMissingBuilder?.priority =
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                     NotificationManager.IMPORTANCE_LOW
@@ -446,12 +448,12 @@ class CallkitNotificationManager(
             }
         }
         notificationMissingBuilder?.setWhen(System.currentTimeMillis())
-        val textMissedCall = data.getString(CallkitConstants.EXTRA_CALLKIT_MISSED_CALL_SUBTITLE, "")
-        notificationMissingBuilder?.setSubText(
-            if (TextUtils.isEmpty(textMissedCall)) context.getString(
-                R.string.text_missed_call
-            ) else textMissedCall
-        )
+        notificationMissingBuilder?.setShowWhen(true)
+        val subtitleMissedCall =
+            data.getString(CallkitConstants.EXTRA_CALLKIT_MISSED_CALL_SUBTITLE, "")
+        val textMissedCall =
+            if (TextUtils.isEmpty(subtitleMissedCall)) context.getString(R.string.text_missed_call)
+            else subtitleMissedCall
         notificationMissingBuilder?.setSmallIcon(smallIcon)
         notificationMissingBuilder?.setOnlyAlertOnce(true)
 
@@ -462,6 +464,7 @@ class CallkitNotificationManager(
             notificationMissingBuilder?.setNumber(count)
         }
         if (isCustomNotification) {
+            notificationMissingBuilder?.setSubText(textMissedCall)
             notificationMissingViews =
                 RemoteViews(context.packageName, R.layout.layout_custom_miss_notification)
             notificationMissingSmallViews =
@@ -526,15 +529,16 @@ class CallkitNotificationManager(
             notificationMissingBuilder?.setCustomContentView(notificationMissingSmallViews)
             notificationMissingBuilder?.setCustomBigContentView(notificationMissingViews)
         } else {
+            // Standard missed call: caller name, "Missed call", caller picture in a
+            // circle (default avatar until it is downloaded).
             notificationMissingBuilder?.setContentTitle(
                 data.getString(
                     CallkitConstants.EXTRA_CALLKIT_NAME_CALLER, ""
                 )
             )
-            notificationMissingBuilder?.setContentText(
-                data.getString(
-                    CallkitConstants.EXTRA_CALLKIT_HANDLE, ""
-                )
+            notificationMissingBuilder?.setContentText(textMissedCall)
+            notificationMissingBuilder?.setLargeIcon(
+                CallerAvatarWimi.circular(context, null, missedCallAvatarSize())
             )
             var avatarUrl = data.getString(CallkitConstants.EXTRA_CALLKIT_AVATAR, "")
             if (!avatarUrl.isNullOrEmpty()) {
@@ -593,6 +597,9 @@ class CallkitNotificationManager(
         }
     }
 
+
+    private fun missedCallAvatarSize(): Int =
+        context.resources.getDimensionPixelSize(android.R.dimen.notification_large_icon_width)
 
     @SuppressLint("MissingPermission")
     fun getOnGoingCallNotification(
