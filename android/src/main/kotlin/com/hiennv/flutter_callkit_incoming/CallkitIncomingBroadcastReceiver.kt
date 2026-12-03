@@ -2,7 +2,6 @@ package com.hiennv.flutter_callkit_incoming
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.app.KeyguardManager
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -12,7 +11,6 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
-import android.os.PowerManager
 import android.telecom.TelecomManager
 import android.text.TextUtils
 import android.util.Log
@@ -193,18 +191,14 @@ class CallkitIncomingBroadcastReceiver : BroadcastReceiver() {
                 try {
                     registerTelecomIncomingCall(context, data)
                     val incomingData = Data.fromBundle(data)
-                    if (incomingData.isFullScreen && isScreenLockedOrOff(context)) {
-                        val intent = CallkitIncomingActivityWimi.getIntent(context, data)
-                        context.startActivity(intent)
-                        sendEventFlutter(CallkitConstants.ACTION_CALL_INCOMING, data)
-                        addCall(context, incomingData)
-                    } else {
-                        // Screen is on — show a discrete heads-up notification; the app is
-                        // never forced to the foreground (see showDiscreteIncomingNotification).
-                        showDiscreteIncomingNotification(context, data)
-                        sendEventFlutter(CallkitConstants.ACTION_CALL_INCOMING, data)
-                        addCall(context, incomingData)
-                    }
+                    // Always a notification with a full-screen intent: the system launches
+                    // the call screen itself when the device is locked or its screen off,
+                    // and shows a heads-up otherwise. Starting the activity from here is a
+                    // background activity launch, blocked since Android 10 (nothing shown,
+                    // nothing rings).
+                    showDiscreteIncomingNotification(context, data)
+                    sendEventFlutter(CallkitConstants.ACTION_CALL_INCOMING, data)
+                    addCall(context, incomingData)
                 } catch (error: Exception) {
                     Log.e(TAG, null, error)
                 }
@@ -310,11 +304,11 @@ class CallkitIncomingBroadcastReceiver : BroadcastReceiver() {
     }
 
     /**
-     * Show a discrete heads-up notification for an incoming call when the screen is on.
-     * Unlike [CallkitNotificationManager.showIncomingNotification], the app is never forced to the
-     * foreground when the notification appears or when the user taps Decline: no contentIntent, and
-     * the fullScreenIntent (Android 12+, required by CallStyle) is shown as a heads-up notification
-     * because the device is in use.
+     * Show the incoming call notification. Its fullScreenIntent launches the call screen when the
+     * device is locked or its screen off, and is shown as a heads-up notification while the device
+     * is in use. Unlike [CallkitNotificationManager.showIncomingNotification], the app is never
+     * forced to the foreground when the notification appears or when the user taps Decline: no
+     * contentIntent.
      */
     @SuppressLint("MissingPermission")
     private fun showDiscreteIncomingNotification(context: Context, data: Bundle) {
@@ -375,9 +369,7 @@ class CallkitIncomingBroadcastReceiver : BroadcastReceiver() {
         // away, caller picture once downloaded.
         // - Android 12+: CallStyle → avatar on the LEFT, system Decline / Answer
         //   buttons. CallStyle is rejected without a fullScreenIntent (or a
-        //   foreground service); this branch only runs while the device is in
-        //   use, where the system shows a full-screen intent as a heads-up
-        //   notification and does not launch the activity.
+        //   foreground service).
         // - Older: standard layout, avatar as large icon (right), own actions.
         val avatarSize =
             context.resources.getDimensionPixelSize(android.R.dimen.notification_large_icon_width)
@@ -400,13 +392,13 @@ class CallkitIncomingBroadcastReceiver : BroadcastReceiver() {
                 builder.setLargeIcon(avatar)
             }
         }
-        if (useCallStyle) {
-            val fullScreenPendingIntent = PendingIntent.getActivity(
-                context, notificationId,
-                CallkitIncomingActivityWimi.getIntent(context, data), getPendingIntentFlags()
-            )
-            builder.setFullScreenIntent(fullScreenPendingIntent, true)
-        } else {
+        // Launched by the system on a locked / screen off device, heads-up otherwise.
+        val fullScreenPendingIntent = PendingIntent.getActivity(
+            context, notificationId,
+            CallkitIncomingActivityWimi.getIntent(context, data), getPendingIntentFlags()
+        )
+        builder.setFullScreenIntent(fullScreenPendingIntent, true)
+        if (!useCallStyle) {
             builder.addAction(R.drawable.ic_decline, declineLabel, declinePendingIntent)
                 .addAction(R.drawable.ic_accept, acceptLabel, acceptPendingIntent)
         }
@@ -439,13 +431,6 @@ class CallkitIncomingBroadcastReceiver : BroadcastReceiver() {
         else
             PendingIntent.FLAG_UPDATE_CURRENT
 
-    private fun isScreenLockedOrOff(context: Context): Boolean {
-        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-        val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
-        val screenInteractive = pm?.isInteractive == true
-        val keyguardLocked = km?.isKeyguardLocked == true
-        return !screenInteractive || keyguardLocked
-    }
 
     private fun sendEventFlutter(event: String, data: Bundle) {
         if (silenceEvents) return
