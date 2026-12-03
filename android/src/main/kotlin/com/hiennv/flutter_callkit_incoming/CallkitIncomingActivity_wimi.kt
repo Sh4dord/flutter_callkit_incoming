@@ -60,6 +60,9 @@ class CallkitIncomingActivityWimi : Activity() {
             return intent
         }
 
+        /** Optional call extra key: name of the persistent room called. */
+        private const val EXTRA_PERSISTENT_ROOM_NAME = "persistent_room_name"
+
         private fun resolveImageUrl(url: String): String = when {
             url.startsWith("http://", true) || url.startsWith("https://", true) -> url
             url.startsWith("file://", true) -> url
@@ -84,20 +87,23 @@ class CallkitIncomingActivityWimi : Activity() {
     private var endedCallkitIncomingBroadcastReceiver = EndedCallkitIncomingBroadcastReceiver()
 
     private lateinit var ivBackground: ImageView
-    private lateinit var llBackgroundAnimation: RippleRelativeLayout
+    private lateinit var llContent: LinearLayout
 
     private lateinit var tvNameCaller: TextView
-    private lateinit var tvNumber: TextView
     private lateinit var ivLogo: ImageView
     private lateinit var ivAvatar: CircleImageView
-    private lateinit var ivAvatarBadge: CircleImageView
+    private lateinit var tvRoomName: TextView
 
-    private lateinit var llAction: LinearLayout
+    private lateinit var rlAcceptRipple: RippleRelativeLayout
     private lateinit var ivAcceptCall: ImageView
     private lateinit var tvAccept: TextView
 
+    private lateinit var rlDeclineRipple: RippleRelativeLayout
     private lateinit var ivDeclineCall: ImageView
     private lateinit var tvDecline: TextView
+
+    /** Caller picture: avatar and blurred background. Kept, Coil holds targets weakly. */
+    private var avatarTarget: SafeTarget? = null
 
     @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -210,47 +216,42 @@ class CallkitIncomingActivityWimi : Activity() {
             }
         }
 
-        val textColor = data?.getString(CallkitConstants.EXTRA_CALLKIT_TEXT_COLOR, "#ffffff")
-        val isShowCallID = data?.getBoolean(CallkitConstants.EXTRA_CALLKIT_IS_SHOW_CALL_ID, false)
         tvNameCaller.text = data?.getString(CallkitConstants.EXTRA_CALLKIT_NAME_CALLER, "")
-        tvNumber.text = data?.getString(CallkitConstants.EXTRA_CALLKIT_HANDLE, "")
-        tvNumber.visibility = if (isShowCallID == true) View.VISIBLE else View.INVISIBLE
 
-        try {
-            tvNameCaller.setTextColor(Color.parseColor(textColor))
-            tvNumber.setTextColor(Color.parseColor(textColor))
-        } catch (error: Exception) {
-        }
-
-        val isShowLogo = data?.getBoolean(CallkitConstants.EXTRA_CALLKIT_IS_SHOW_LOGO, false)
-        ivLogo.visibility = if (isShowLogo == true) View.VISIBLE else View.INVISIBLE
+        // App logo next to "AirTime" (ic_logo until the product logo is loaded).
         val logoUrl = data?.getString(CallkitConstants.EXTRA_CALLKIT_LOGO_URL, "")
         if (!logoUrl.isNullOrEmpty()) {
             val resolvedLogoUrl = resolveImageUrl(logoUrl)
             val headers =
                 data?.getSerializable(CallkitConstants.EXTRA_CALLKIT_HEADERS) as HashMap<String, Any?>
-            ImageLoaderProvider.loadImage(this@CallkitIncomingActivityWimi, resolvedLogoUrl, headers, R.drawable.transparent, ivLogo)
+            ImageLoaderProvider.loadImage(this@CallkitIncomingActivityWimi, resolvedLogoUrl, headers, R.drawable.ic_logo, ivLogo)
         }
 
-        // WhatsApp style: always an avatar (default picture without URL), with the app badge.
-        ivAvatar.visibility = View.VISIBLE
-        CallerAvatarWimi.circularAppIcon(this, resources.getDimensionPixelSize(R.dimen.size_avatar_badge))
-            ?.let {
-                ivAvatarBadge.setImageBitmap(it)
-                ivAvatarBadge.visibility = View.VISIBLE
-            }
-        var avatarUrl = data?.getString(CallkitConstants.EXTRA_CALLKIT_AVATAR, "")
+        @Suppress("UNCHECKED_CAST")
+        val extra = data?.getSerializable(CallkitConstants.EXTRA_CALLKIT_EXTRA) as? HashMap<String, Any?>
+        val roomName = extra?.get(EXTRA_PERSISTENT_ROOM_NAME) as? String
+        tvRoomName.text = roomName
+        tvRoomName.visibility = if (roomName.isNullOrEmpty()) View.GONE else View.VISIBLE
+
+        // Caller picture: avatar and blurred background (blue only until it is loaded).
+        ivBackground.setImageBitmap(CallBackgroundWimi.create(this, null))
+        val avatarUrl = data?.getString(CallkitConstants.EXTRA_CALLKIT_AVATAR, "")
         if (!avatarUrl.isNullOrEmpty()) {
-            val resolvedAvatarUrl = resolveImageUrl(avatarUrl)
             val headers =
                 data?.getSerializable(CallkitConstants.EXTRA_CALLKIT_HEADERS) as HashMap<String, Any?>
-            ImageLoaderProvider.loadImage(this@CallkitIncomingActivityWimi, resolvedAvatarUrl, headers, R.drawable.ic_default_avatar, ivAvatar)
+            avatarTarget = SafeTarget(0) { picture ->
+                if (isFinishing || isDestroyed) return@SafeTarget
+                ivAvatar.setImageBitmap(picture)
+                ivBackground.setImageBitmap(CallBackgroundWimi.create(this, picture))
+            }
+            ImageLoaderProvider.loadImage(this, resolveImageUrl(avatarUrl), headers, avatarTarget)
         }
 
+        // Answer: camera for a video call, handset otherwise.
         val callType = data?.getInt(CallkitConstants.EXTRA_CALLKIT_TYPE, 0) ?: 0
-        if (callType > 0) {
-            ivAcceptCall.setImageResource(R.drawable.ic_video)
-        }
+        ivAcceptCall.setImageResource(
+            if (callType > 0) R.drawable.ic_videocam_accept_wimi else R.drawable.ic_call_accept_wimi
+        )
         val duration = data?.getLong(CallkitConstants.EXTRA_CALLKIT_DURATION, 0L) ?: 0L
         wakeLockRequest(duration)
 
@@ -262,33 +263,6 @@ class CallkitIncomingActivityWimi : Activity() {
         val textDecline = data?.getString(CallkitConstants.EXTRA_CALLKIT_TEXT_DECLINE, "")
         tvDecline.text =
             if (TextUtils.isEmpty(textDecline)) getString(R.string.text_decline) else textDecline
-
-        val acceptCallColor =
-            data?.getString(CallkitConstants.EXTRA_CALLKIT_ACCEPT_COLOR, "#4CAF50")
-        try {
-            ivAcceptCall.setBackground(AppUtils.createCircleDrawable(Color.parseColor(acceptCallColor)))
-        } catch (error: Exception) {
-        }
-
-        val declineCallColor =
-            data?.getString(CallkitConstants.EXTRA_CALLKIT_DECLINE_COLOR, "#F44336")
-        try {
-            ivDeclineCall.setBackground(AppUtils.createCircleDrawable(Color.parseColor(declineCallColor)))
-        } catch (error: Exception) {
-        }
-
-        try {
-            tvAccept.setTextColor(Color.parseColor(textColor))
-            tvDecline.setTextColor(Color.parseColor(textColor))
-        } catch (error: Exception) {
-        }
-
-        val backgroundColor =
-            data?.getString(CallkitConstants.EXTRA_CALLKIT_BACKGROUND_COLOR, "#ffffff")
-        try {
-            ivBackground.setBackgroundColor(Color.parseColor(backgroundColor))
-        } catch (error: Exception) {
-        }
     }
 
     private fun finishTimeout(data: Bundle?, duration: Long) {
@@ -307,27 +281,28 @@ class CallkitIncomingActivityWimi : Activity() {
 
     private fun initView() {
         ivBackground = findViewById(R.id.ivBackground)
-        llBackgroundAnimation = findViewById(R.id.llBackgroundAnimation)
-        llBackgroundAnimation.layoutParams.height =
-            Utils.getScreenWidth() + Utils.getStatusBarHeight(this@CallkitIncomingActivityWimi)
-        llBackgroundAnimation.startRippleAnimation()
+        llContent = findViewById(R.id.llContent)
+        // Edge to edge: content below the status bar, above the navigation bar.
+        llContent.setPadding(
+            llContent.paddingLeft,
+            Utils.getStatusBarHeight(this@CallkitIncomingActivityWimi),
+            llContent.paddingRight,
+            Utils.getNavigationBarHeight(this@CallkitIncomingActivityWimi),
+        )
 
         tvNameCaller = findViewById(R.id.tvNameCaller)
-        tvNumber = findViewById(R.id.tvNumber)
         ivLogo = findViewById(R.id.ivLogo)
         ivAvatar = findViewById(R.id.ivAvatar)
-        ivAvatarBadge = findViewById(R.id.ivAvatarBadge)
+        tvRoomName = findViewById(R.id.tvRoomName)
 
-        llAction = findViewById(R.id.llAction)
-
-        val params = llAction.layoutParams as MarginLayoutParams
-        params.setMargins(0, 0, 0, Utils.getNavigationBarHeight(this@CallkitIncomingActivityWimi))
-        llAction.layoutParams = params
-
+        rlAcceptRipple = findViewById(R.id.rlAcceptRipple)
         ivAcceptCall = findViewById(R.id.ivAcceptCall)
         tvAccept = findViewById(R.id.tvAccept)
+        rlDeclineRipple = findViewById(R.id.rlDeclineRipple)
         ivDeclineCall = findViewById(R.id.ivDeclineCall)
         tvDecline = findViewById(R.id.tvDecline)
+        rlAcceptRipple.startRippleAnimation()
+        rlDeclineRipple.startRippleAnimation()
         animateAcceptCall()
 
         ivAcceptCall.setOnClickListener {
@@ -390,6 +365,7 @@ class CallkitIncomingActivityWimi : Activity() {
     }
 
     override fun onDestroy() {
+        avatarTarget?.isCancelled = true
         unregisterReceiver(endedCallkitIncomingBroadcastReceiver)
         FlutterCallkitIncomingPlugin.getInstance()?.getCallkitSoundPlayerManager()?.stop()
         super.onDestroy()
