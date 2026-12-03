@@ -218,14 +218,9 @@ class CallkitIncomingActivityWimi : Activity() {
 
         tvNameCaller.text = data?.getString(CallkitConstants.EXTRA_CALLKIT_NAME_CALLER, "")
 
-        // App logo next to "AirTime" (ic_logo until the product logo is loaded).
-        val logoUrl = data?.getString(CallkitConstants.EXTRA_CALLKIT_LOGO_URL, "")
-        if (!logoUrl.isNullOrEmpty()) {
-            val resolvedLogoUrl = resolveImageUrl(logoUrl)
-            val headers =
-                data?.getSerializable(CallkitConstants.EXTRA_CALLKIT_HEADERS) as HashMap<String, Any?>
-            ImageLoaderProvider.loadImage(this@CallkitIncomingActivityWimi, resolvedLogoUrl, headers, R.drawable.ic_logo, ivLogo)
-        }
+        // Launcher icon of the app (Wimi / Kroqi) next to "AirTime".
+        CallerAvatarWimi.appIcon(this, resources.getDimensionPixelSize(R.dimen.size_app_logo_wimi))
+            ?.let { ivLogo.setImageBitmap(it) }
 
         @Suppress("UNCHECKED_CAST")
         val extra = data?.getSerializable(CallkitConstants.EXTRA_CALLKIT_EXTRA) as? HashMap<String, Any?>

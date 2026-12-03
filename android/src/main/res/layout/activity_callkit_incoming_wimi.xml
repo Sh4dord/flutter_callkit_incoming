@@ -54,11 +54,10 @@
 
             <ImageView
                 android:id="@+id/ivLogo"
-                android:layout_width="20dp"
-                android:layout_height="20dp"
-                android:layout_marginEnd="6dp"
+                android:layout_width="@dimen/size_app_logo_wimi"
+                android:layout_height="@dimen/size_app_logo_wimi"
+                android:layout_marginEnd="8dp"
                 android:scaleType="fitCenter"
-                android:src="@drawable/ic_logo"
                 tools:ignore="ContentDescription" />
 
             <TextView

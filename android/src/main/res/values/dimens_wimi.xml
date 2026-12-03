@@ -2,4 +2,6 @@
 <resources>
     <!-- App icon badge on the caller avatar (CallkitIncomingActivity_wimi) -->
     <dimen name="size_avatar_badge">40dp</dimen>
+    <!-- App icon next to "AirTime" (CallkitIncomingActivity_wimi) -->
+    <dimen name="size_app_logo_wimi">24dp</dimen>
 </resources>
