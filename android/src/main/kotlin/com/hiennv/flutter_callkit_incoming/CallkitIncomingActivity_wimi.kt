@@ -219,7 +219,7 @@ class CallkitIncomingActivityWimi : Activity() {
         tvNameCaller.text = data?.getString(CallkitConstants.EXTRA_CALLKIT_NAME_CALLER, "")
 
         // Launcher icon of the app (Wimi / Kroqi) next to "AirTime".
-        CallerAvatarWimi.appIcon(this, resources.getDimensionPixelSize(R.dimen.size_app_logo_wimi))
+        CallerAvatarWimi.roundedAppIcon(this, resources.getDimensionPixelSize(R.dimen.size_app_logo_wimi))
             ?.let { ivLogo.setImageBitmap(it) }
 
         @Suppress("UNCHECKED_CAST")

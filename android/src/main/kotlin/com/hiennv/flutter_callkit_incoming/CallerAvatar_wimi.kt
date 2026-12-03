@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.Drawable
 import android.util.Log
@@ -24,6 +25,9 @@ object CallerAvatarWimi {
 
     /** White ring width, as a fraction of the output size. */
     private const val RING_RATIO = 0.025f
+
+    /** Corner radius of the rounded app icon, as a fraction of its size. */
+    private const val APP_ICON_CORNER_RATIO = 0.22f
 
     /** Launcher icon of the host app, [sizePx] square. Null if unavailable. */
     fun appIcon(context: Context, sizePx: Int): Bitmap? = try {
@@ -74,6 +78,23 @@ object CallerAvatarWimi {
         val out = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val half = sizePx / 2f
         drawCircle(Canvas(out), icon, half, half, half)
+        return out
+    }
+
+    /**
+     * The app icon with rounded corners, like on the home screen: drawn without
+     * the launcher mask, the icon would be a plain square.
+     */
+    fun roundedAppIcon(context: Context, sizePx: Int): Bitmap? {
+        val icon = appIcon(context, sizePx) ?: return null
+        val out = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            shader = BitmapShader(icon, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        }
+        val radius = sizePx * APP_ICON_CORNER_RATIO
+        Canvas(out).drawRoundRect(
+            RectF(0f, 0f, sizePx.toFloat(), sizePx.toFloat()), radius, radius, paint,
+        )
         return out
     }
 
