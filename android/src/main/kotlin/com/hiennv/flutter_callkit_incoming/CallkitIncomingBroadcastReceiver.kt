@@ -347,7 +347,7 @@ class CallkitIncomingBroadcastReceiver : BroadcastReceiver() {
         val declineLabel = if (TextUtils.isEmpty(textDecline)) context.getString(R.string.text_decline) else textDecline
         val acceptLabel  = if (TextUtils.isEmpty(textAccept))  context.getString(R.string.text_accept)  else textAccept
 
-        val builder = NotificationCompat.Builder(context, CallkitNotificationManager.NOTIFICATION_CHANNEL_ID_INCOMING)
+        val builder = NotificationCompat.Builder(context, CallkitNotificationManager.incomingChannelId(data))
             .setSmallIcon(smallIcon)
             .setContentTitle(caller)
             .setContentText(data.getString(CallkitConstants.EXTRA_CALLKIT_HANDLE, ""))

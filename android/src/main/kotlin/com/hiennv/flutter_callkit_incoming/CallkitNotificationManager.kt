@@ -54,6 +54,19 @@ class CallkitNotificationManager(
         const val NOTIFICATION_CHANNEL_ID_ONGOING = "callkit_ongoing_channel_id"
         const val NOTIFICATION_CHANNEL_ID_MISSED = "callkit_missed_channel_id"
 
+        /** Channel created by the app for every call notification, `null` without. */
+        private fun appChannelId(data: Bundle?): String? =
+            data?.getString(CallkitConstants.EXTRA_CALLKIT_NOTIFICATION_CHANNEL_ID)
+                ?.takeIf { it.isNotEmpty() }
+
+        fun incomingChannelId(data: Bundle?): String =
+            appChannelId(data) ?: NOTIFICATION_CHANNEL_ID_INCOMING
+
+        fun missedChannelId(data: Bundle?): String =
+            appChannelId(data) ?: NOTIFICATION_CHANNEL_ID_MISSED
+
+        fun ongoingChannelId(data: Bundle?): String =
+            appChannelId(data) ?: NOTIFICATION_CHANNEL_ID_ONGOING
     }
 
     private var dataNotificationPermission: Map<String, Any> = HashMap()
@@ -188,8 +201,8 @@ class CallkitNotificationManager(
             data.getString(CallkitConstants.EXTRA_CALLKIT_ID, "callkit_incoming").hashCode()
         createNotificationChanel(data)
 
-        notificationBuilder = NotificationCompat.Builder(context, NOTIFICATION_CHANNEL_ID_INCOMING)
-        notificationBuilder?.setChannelId(NOTIFICATION_CHANNEL_ID_INCOMING)
+        notificationBuilder = NotificationCompat.Builder(context, incomingChannelId(data))
+        notificationBuilder?.setChannelId(incomingChannelId(data))
         notificationBuilder?.setDefaults(NotificationCompat.DEFAULT_VIBRATE)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             notificationBuilder?.setCategory(NotificationCompat.CATEGORY_CALL)
@@ -226,7 +239,7 @@ class CallkitNotificationManager(
             notificationBuilder?.color = Color.parseColor(actionColor)
         } catch (_: Exception) {
         }
-        notificationBuilder?.setChannelId(NOTIFICATION_CHANNEL_ID_INCOMING)
+        notificationBuilder?.setChannelId(incomingChannelId(data))
         notificationBuilder?.priority = NotificationCompat.PRIORITY_MAX
         val isCustomNotification =
             data.getBoolean(CallkitConstants.EXTRA_CALLKIT_IS_CUSTOM_NOTIFICATION, false)
@@ -440,8 +453,8 @@ class CallkitNotificationManager(
             }
         }
         notificationMissingBuilder =
-            NotificationCompat.Builder(context, NOTIFICATION_CHANNEL_ID_MISSED)
-        notificationMissingBuilder?.setChannelId(NOTIFICATION_CHANNEL_ID_MISSED)
+            NotificationCompat.Builder(context, missedChannelId(data))
+        notificationMissingBuilder?.setChannelId(missedChannelId(data))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 notificationMissingBuilder?.setCategory(Notification.CATEGORY_MISSED_CALL)
@@ -616,9 +629,9 @@ class CallkitNotificationManager(
         ).hashCode()
 
         notificationOngoingBuilder = NotificationCompat.Builder(
-            context, NOTIFICATION_CHANNEL_ID_ONGOING
+            context, ongoingChannelId(data)
         )
-        notificationOngoingBuilder?.setChannelId(NOTIFICATION_CHANNEL_ID_ONGOING)
+        notificationOngoingBuilder?.setChannelId(ongoingChannelId(data))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 notificationOngoingBuilder?.setCategory(Notification.CATEGORY_CALL)
@@ -899,8 +912,8 @@ class CallkitNotificationManager(
         }
     }
 
-    private fun incomingChannelEnabled(): Boolean = getNotificationManager().run {
-        val channel = getNotificationChannel(NOTIFICATION_CHANNEL_ID_INCOMING)
+    private fun incomingChannelEnabled(data: Bundle): Boolean = getNotificationManager().run {
+        val channel = getNotificationChannel(incomingChannelId(data))
 
         return areNotificationsEnabled() && (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && channel != null && channel.importance > NotificationManagerCompat.IMPORTANCE_NONE) || Build.VERSION.SDK_INT < Build.VERSION_CODES.O
     }
@@ -916,6 +929,21 @@ class CallkitNotificationManager(
             CallkitConstants.EXTRA_CALLKIT_ONGOING_CALL_NOTIFICATION_CHANNEL_NAME, "Ongoing Call"
         );
 
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && appChannelId(data) != null) {
+            // Every call notification goes to the app channel: the plugin channels are
+            // not created, and removed when an older version created them.
+            getNotificationManager().apply {
+                listOf(
+                    NOTIFICATION_CHANNEL_ID_INCOMING,
+                    LEGACY_NOTIFICATION_CHANNEL_ID_INCOMING,
+                    NOTIFICATION_CHANNEL_ID_MISSED,
+                    NOTIFICATION_CHANNEL_ID_ONGOING,
+                ).forEach { id ->
+                    if (getNotificationChannel(id) != null) deleteNotificationChannel(id)
+                }
+            }
+            return
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             getNotificationManager().apply {
                 var channelCall = getNotificationChannel(NOTIFICATION_CHANNEL_ID_INCOMING)
@@ -1036,7 +1064,7 @@ class CallkitNotificationManager(
     @SuppressLint("MissingPermission")
     fun showIncomingNotification(data: Bundle) {
         val callkitNotification = getIncomingNotification(data)
-        if (incomingChannelEnabled()) {
+        if (incomingChannelEnabled(data)) {
             callkitSoundPlayerManager?.play(data)
             // Start Signify modification
             volumeKeyReceiver = VolumeKeyBroadcastReceiver()

@@ -25,6 +25,7 @@ class AndroidParams {
     this.textColor,
     this.incomingCallNotificationChannelName,
     this.missedCallNotificationChannelName,
+    this.notificationChannelId,
     this.isShowFullLockedScreen,
     this.isImportant,
     this.isBot,
@@ -70,6 +71,10 @@ class AndroidParams {
   /// Notification channel name of missed call.
   final String? missedCallNotificationChannelName;
 
+  /// Channel created by the app, used for the incoming, missed and ongoing
+  /// call notifications instead of the plugin channels (not created then).
+  final String? notificationChannelId;
+
   /// Show full locked screen.
   final bool? isShowFullLockedScreen;
 
@@ -112,6 +117,7 @@ class AndroidParams {
         'textColor: $textColor, '
         'incomingCallNotificationChannelName: $incomingCallNotificationChannelName, '
         'missedCallNotificationChannelName: $missedCallNotificationChannelName, '
+        'notificationChannelId: $notificationChannelId, '
         'isShowFullLockedScreen: $isShowFullLockedScreen, '
         'isImportant: $isImportant, '
         'isBot: $isBot, '
