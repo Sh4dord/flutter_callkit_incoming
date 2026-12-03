@@ -56,6 +56,18 @@ object CallerAvatarWimi {
         return out
     }
 
+    /**
+     * [avatar] (or the default avatar when null) cropped to a circle filling a
+     * [sizePx] square, without badge: large icon of the missed call notification.
+     */
+    fun circular(context: Context, avatar: Bitmap?, sizePx: Int): Bitmap {
+        val out = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val picture = avatar ?: defaultAvatar(context, sizePx)
+        val half = sizePx / 2f
+        if (picture != null) drawCircle(Canvas(out), picture, half, half, half)
+        return out
+    }
+
     /** The app icon cropped to a circle, for the badge view of the call screen. */
     fun circularAppIcon(context: Context, sizePx: Int): Bitmap? {
         val icon = appIcon(context, sizePx) ?: return null
